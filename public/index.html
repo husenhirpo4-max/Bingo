@@ -67,7 +67,7 @@ html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
 <script type="module">
 import { cartela, complete, randomPattern, PATTERNS } from "/games.js";
 const $ = (id) => document.getElementById(id);
-let ws, solo, state, lastCard, lastSpoken, failed, choosing, page = 0, marks = new Set();
+let ws, solo, state, lastCard, lastSpoken, failed, choosing, seen, hold = 0, page = 0, marks = new Set();
 const range = (from, n) => Array.from({ length: n }, (_, i) => from + i);
 const letter = (n) => "BINGO"[Math.floor((n - 1) / 15)] + " " + n;
 const button = (text, onclick) => Object.assign(document.createElement("button"), { textContent: text, onclick });
@@ -75,7 +75,8 @@ const button = (text, onclick) => Object.assign(document.createElement("button")
 function newSolo() {
   const deck = range(1, 75).map((n) => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   solo = { deck };
-  render({ card: state?.card || null, no: state?.no || null, taken: [], called: [], winner: null, host: true, pattern: randomPattern() });
+  hold = 0;
+  render({ card: state?.card || null, no: state?.no || null, taken: [], called: [], winner: null, host: true, pattern: randomPattern(), verdict: null });
 }
 
 function choose(n) {
@@ -117,16 +118,30 @@ function render(s) {
       marks.has(n) ? marks.delete(n) : marks.add(n);
       b.classList.toggle("on");
     });
-    if (!n || marks.has(n) || (solo && s.called.includes(n))) b.className = "on";
+    if (!n || marks.has(n)) b.className = "on";
     return b;
   }));
   $("call").hidden = !s.host || !!s.winner;
-  $("bingo").hidden = !!solo || !!s.winner;
+  $("bingo").hidden = !s.card || !!s.winner;
   $("change").hidden = picking || s.called.length > 0;
   $("invite").hidden = !!solo;
   $("again").hidden = !s.host;
   $("autoBox").hidden = !s.host;
-  $("status").textContent = s.winner ? s.winner + " won!" : s.host ? "" : "Waiting for the host to call.";
+  const v = s.verdict;
+  if (seen === undefined) seen = v?.n || 0;
+  if (v && v.n !== seen) {
+    // Pause the game while the Bingo is checked
+    seen = v.n;
+    hold = Date.now() + 3000;
+    setTimeout(() => {
+      if (state.verdict?.n === v.n) $("status").textContent = v.ok ? "✅ " + v.name + ": done!" : "❌ " + v.name + ": failed. Game continues.";
+    }, 1200);
+    setTimeout(() => render(state), 3000);
+  }
+  if (Date.now() < hold) $("status").textContent = v ? "⏸ " + v.name + " hit Bingo. Checking…" : "";
+  else $("status").textContent = s.winner ? s.winner + " won!"
+    : v && !v.ok ? "❌ " + v.name + ": failed. Game continues."
+    : s.host ? "" : "Waiting for the host to call.";
 }
 
 function connect(create) {
@@ -160,11 +175,10 @@ function connect(create) {
 function call() {
   if (!state.card) return ($("status").textContent = "Choose a cartela first.");
   if (!solo) return ws.readyState === 1 && ws.send("call");
-  if (state.winner || !solo.deck.length) return;
+  if (state.winner || Date.now() < hold || !solo.deck.length) return;
   choosing = false;
   const called = [...state.called, solo.deck.pop()];
-  // Single player: the app calls Bingo by itself
-  render({ ...state, called, winner: complete(state.card, called, state.pattern) ? "You" : null });
+  render({ ...state, called, verdict: null });
 }
 setInterval(() => {
   if ($("auto").checked && state && state.host && state.card && !state.winner) call();
@@ -174,7 +188,13 @@ $("solo").onclick = newSolo;
 $("create").onclick = () => connect(true);
 $("join").onclick = () => connect(false);
 $("call").onclick = call;
-$("bingo").onclick = () => ws.send("bingo");
+$("bingo").onclick = () => {
+  if (state.winner || Date.now() < hold) return;
+  const ticks = [...marks].filter((n) => state.called.includes(n));
+  if (!solo) return ws.send("bingo:" + ticks);
+  const ok = complete(state.card, ticks, state.pattern);
+  render({ ...state, winner: ok ? "You" : null, verdict: { n: Date.now(), name: "You", ok } });
+};
 $("again").onclick = () => (solo ? newSolo() : ws.send("new"));
 $("change").onclick = () => { choosing = true; render(state); };
 $("prev").onclick = () => { page = (page + 7) % 8; render(state); };
