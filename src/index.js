@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { Party } from "./party.js";
+import { cartela } from "../public/games.js";
 export { Party };
 
 export default {
@@ -21,14 +22,6 @@ const shuffle = (a) => {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
-};
-// Card is row by row; 0 is the free square
-const makeCard = () => {
-  const cols = [0, 1, 2, 3, 4].map((c) =>
-    shuffle([...Array(15)].map((_, i) => c * 15 + i + 1)).slice(0, 5));
-  const card = [0, 1, 2, 3, 4].flatMap((r) => cols.map((col) => col[r]));
-  card[12] = 0;
-  return card;
 };
 const hasBingo = (card, called) => {
   const five = [0, 1, 2, 3, 4];
@@ -62,7 +55,7 @@ export class Room extends DurableObject {
     } else {
       this.ctx.acceptWebSocket(server);
       server.serializeAttachment({ id });
-      state.players[id] ||= { name, card: makeCard() };
+      state.players[id] ||= { name, card: null, no: null };
       await this.save(state);
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -74,18 +67,28 @@ export class Room extends DurableObject {
     const { id } = ws.deserializeAttachment();
     const isHost = state.host === id;
 
-    if (message === "call" && isHost && !state.winner) {
+    const pick = /^pick:(\d{1,3})$/.exec(message);
+    if (pick) {
+      const no = Number(pick[1]);
+      if (no < 1 || no > 200 || state.called.length) return;
+      const online = this.ctx.getWebSockets().map((s) => s.deserializeAttachment().id);
+      for (const [other, p] of Object.entries(state.players)) {
+        if (other === id || p.no !== no) continue;
+        if (online.includes(other)) return ws.send(JSON.stringify({ notice: "That cartela is taken." }));
+        p.no = p.card = null;
+      }
+      Object.assign(state.players[id], { no, card: cartela(no) });
+    } else if (message === "call" && isHost && !state.winner) {
       const left = [...Array(75)].map((_, i) => i + 1)
         .filter((n) => !state.called.includes(n));
       if (left.length) state.called.push(shuffle(left)[0]);
     } else if (message === "bingo" && !state.winner) {
-      if (!hasBingo(state.players[id].card, state.called))
+      if (!state.players[id].card || !hasBingo(state.players[id].card, state.called))
         return ws.send(JSON.stringify({ notice: "No line yet. Keep playing." }));
       state.winner = state.players[id].name;
     } else if (message === "new" && isHost) {
       state.called = [];
       state.winner = null;
-      for (const p of Object.values(state.players)) p.card = makeCard();
     } else return;
     await this.save(state);
   }
@@ -106,6 +109,8 @@ export class Room extends DurableObject {
       const { id } = s.deserializeAttachment();
       s.send(JSON.stringify({
         card: state.players[id].card,
+        no: state.players[id].no,
+        taken: online.map((p) => state.players[p].no).filter(Boolean),
         called: state.called,
         winner: state.winner,
         host: state.host === id,

@@ -1,50 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
-const rand = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
-const GAMES = ["coin", "dice", "card", "number", "rps"];
-const RPS = { rock: "scissors", paper: "rock", scissors: "paper" };
-
-// Returns { winners: [ids], text(id) }
-function play(game, bets) {
-  const ids = Object.keys(bets);
-  const shown = {};
-  let winners = [], head = "";
-  const best = (score) => {
-    const top = Math.max(...ids.map(score));
-    return ids.filter((i) => score(i) === top);
-  };
-  if (game === "coin") {
-    const side = rand(2) ? "heads" : "tails";
-    head = "Coin: " + side;
-    ids.forEach((i) => (shown[i] = bets[i].pick));
-    winners = ids.filter((i) => bets[i].pick === side);
-  } else if (game === "dice") {
-    const roll = {};
-    ids.forEach((i) => { const a = rand(6) + 1, b = rand(6) + 1; roll[i] = a + b; shown[i] = `${a} + ${b}`; });
-    winners = best((i) => roll[i]);
-  } else if (game === "card") {
-    const deck = [...Array(52).keys()], got = {};
-    ids.forEach((i) => {
-      const c = deck.splice(rand(deck.length), 1)[0];
-      got[i] = c % 13;
-      shown[i] = "23456789TJQKA"[c % 13] + "♠♥♦♣"[Math.floor(c / 13)];
-    });
-    winners = best((i) => got[i]);
-  } else if (game === "number") {
-    const n = rand(100) + 1;
-    head = "Secret number: " + n;
-    ids.forEach((i) => (shown[i] = bets[i].pick));
-    winners = best((i) => -Math.abs(Number(bets[i].pick) - n));
-  } else {
-    ids.forEach((i) => (shown[i] = bets[i].pick));
-    const kinds = [...new Set(ids.map((i) => bets[i].pick))];
-    if (kinds.length === 2) {
-      const win = RPS[kinds[0]] === kinds[1] ? kinds[0] : kinds[1];
-      winners = ids.filter((i) => bets[i].pick === win);
-    }
-  }
-  return { winners, shown, head };
-}
+import { GAMES, play, valid } from "../public/games.js";
 
 export class Party extends DurableObject {
   async fetch(request) {
@@ -76,7 +32,7 @@ export class Party extends DurableObject {
     const { id } = ws.deserializeAttachment();
     const me = state.players[id];
     const fail = (notice) => ws.send(JSON.stringify({ notice }));
-    if (m.type === "game" && state.host === id && GAMES.includes(m.game)) {
+    if (m.type === "game" && state.host === id && Object.hasOwn(GAMES, m.game)) {
       state.game = m.game;
       state.bets = {};
       state.result = [];
@@ -85,10 +41,7 @@ export class Party extends DurableObject {
       if (!Number.isInteger(amount) || amount < 1 || amount > me.coins)
         return fail("Bet from 1 up to your coins.");
       const pick = String(m.pick);
-      const ok = state.game === "coin" ? ["heads", "tails"].includes(pick)
-        : state.game === "rps" ? Object.hasOwn(RPS, pick)
-        : state.game === "number" ? /^([1-9]\d?|100)$/.test(pick) : true;
-      if (!ok) return fail("Make your choice first.");
+      if (!valid(state.game, pick)) return fail("Make your choice first.");
       state.bets[id] = { amount, pick };
     } else if (m.type === "play" && state.host === id) {
       const ids = Object.keys(state.bets);
