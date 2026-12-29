@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Play with friends</title>
+<style>
+body{margin:0 auto;max-width:26rem;padding:1rem;font:1rem system-ui,sans-serif;text-align:center;color:#fff;background:#160a35}
+button,input,select{font:inherit;padding:.7rem;margin:.25rem;border:2px solid;background:#2b1760;color:#fff}
+button[aria-pressed=true]{background:#ff2e93}
+#list,#result{list-style:none;padding:0}
+[hidden]{display:none!important}
+</style>
+<h1>Play with friends</h1>
+<p>Play coins only. They have no money value.</p>
+<div id="menu">
+  <input id="name" placeholder="Your name" maxlength="20">
+  <button id="create">Create room</button>
+  <input id="code" placeholder="Room code" maxlength="5">
+  <button id="join">Join room</button>
+</div>
+<div id="game" hidden>
+  <p id="info"></p>
+  <select id="type" aria-label="Game">
+    <option value="coin">Coin flip</option>
+    <option value="dice">Dice duel</option>
+    <option value="card">High card</option>
+    <option value="number">Closest number</option>
+    <option value="rps">Rock paper scissors</option>
+  </select>
+  <p id="help"></p>
+  <div id="picks"></div>
+  <input id="num" type="number" inputmode="numeric" min="1" max="100" placeholder="1 to 100" aria-label="Your number">
+  <label>Bet amount <input id="amount" type="number" inputmode="numeric" min="1" value="50"></label>
+  <button id="bet">Place bet</button>
+  <button id="play">Play round</button>
+  <ul id="result"></ul>
+  <ul id="list"></ul>
+</div>
+<p id="status" role="status"></p>
+<script src="/fx.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const help = {
+  coin: "Call the flip. Right calls share the wrong calls’ bets.",
+  dice: "Everyone rolls two dice. Highest total wins.",
+  card: "Everyone draws a card. Highest rank wins, ace is high.",
+  number: "Guess from 1 to 100. Closest wins.",
+  rps: "Winning hand takes the bets. One or three kinds is a draw.",
+};
+const choices = { coin: ["heads", "tails"], rps: ["rock", "paper", "scissors"] };
+let ws, game, pick = "", round;
+const items = (id, lines) => $(id).replaceChildren(...lines.map((t) =>
+  Object.assign(document.createElement("li"), { textContent: t })));
+const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
+
+function render(s) {
+  $("menu").hidden = true;
+  $("game").hidden = false;
+  if (s.game !== game) {
+    game = s.game;
+    pick = "";
+    $("picks").replaceChildren(...(choices[game] || []).map((c) => {
+      const b = document.createElement("button");
+      b.textContent = c;
+      b.onclick = () => {
+        pick = c;
+        [...$("picks").children].forEach((x) => x.setAttribute("aria-pressed", x === b));
+      };
+      return b;
+    }));
+  }
+  $("num").hidden = game !== "number";
+  $("type").value = game;
+  $("type").disabled = !s.host;
+  $("play").hidden = !s.host;
+  $("help").textContent = help[game];
+  $("info").textContent = "Room " + $("code").value + ". Your coins: " + s.coins;
+  items("result", s.result);
+  items("list", s.players.map((p) => `${p.name}, ${p.coins} coins${p.ready ? ", bet placed" : ""}`));
+  $("status").textContent = s.mine ? "Your bet: " + s.mine.amount : "";
+  if (round !== undefined && s.round !== round)
+    s.result.some((l) => l.includes("🏆") && l.startsWith($("name").value.trim() + ":")) ? FX.win() : FX.spin();
+  round = s.round;
+}
+
+function connect(create) {
+  const name = $("name").value.trim();
+  const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const code = create ? Array.from({ length: 5 }, () => abc[Math.floor(Math.random() * 31)]).join("")
+    : $("code").value.trim().toUpperCase();
+  if (!name || code.length !== 5) return ($("status").textContent = "Enter your name and a 5-character code.");
+  $("code").value = code;
+  let id = sessionStorage.getItem("id");
+  if (!id) sessionStorage.setItem("id", (id = crypto.randomUUID()));
+  const q = new URLSearchParams({ room: code, name, id });
+  if (create) q.set("create", "1");
+  ws = new WebSocket(location.origin.replace("http", "ws") + "/party?" + q);
+  ws.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    if (d.error || d.notice) $("status").textContent = d.error || d.notice;
+    else render(d);
+  };
+  ws.onclose = () => {
+    if ($("game").hidden) return;
+    $("menu").hidden = false;
+    $("status").textContent = "Disconnected. Tap Join room to return.";
+  };
+}
+$("create").onclick = () => connect(true);
+$("join").onclick = () => connect(false);
+$("type").onchange = () => send({ type: "game", game: $("type").value });
+$("bet").onclick = () => send({ type: "bet", amount: Number($("amount").value), pick: game === "number" ? $("num").value : pick });
+$("play").onclick = () => send({ type: "play" });
+</script>
+</html>

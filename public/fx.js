@@ -77,3 +77,24 @@ watch("ball", (el) => {
 });
 watch("status", (el) => { if (el.textContent.endsWith(" won!")) FX.win(); });
 })();
+
+// Phone layout and a link to the friends games
+(() => {
+const css = document.createElement("style");
+css.textContent = `
+*{box-sizing:border-box}
+body{width:100%;max-width:26rem;overflow-x:hidden;padding:max(.75rem,env(safe-area-inset-top)) .75rem max(1.5rem,env(safe-area-inset-bottom))!important}
+h1{font-size:clamp(1.6rem,8vw,2.4rem);margin:.5rem 0}
+button,input,select{min-height:44px;max-width:100%;font-size:1rem;touch-action:manipulation}
+#card button{min-height:0;min-width:0;font-size:clamp(1rem,5vw,1.4rem)!important}
+nav{display:grid;grid-template-columns:1fr 1fr}
+section{padding:.75rem!important}
+li{overflow-wrap:anywhere;padding:.2rem}`;
+document.head.append(css);
+if (location.pathname.startsWith("/friends")) return;
+const a = document.createElement("a");
+a.href = "/friends.html";
+a.textContent = "Bet with friends";
+a.style.cssText = "display:block;padding:.6rem";
+document.querySelector("h1").after(a);
+})();
