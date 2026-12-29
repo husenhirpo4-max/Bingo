@@ -20,6 +20,10 @@ html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
 #app #ball{width:4.2rem;height:4.2rem;margin:0;flex:none;font-size:1.2rem}
 #goal{font-weight:800;color:#ffc857}
 #history{font-size:.8rem}
+#calledPanel{width:100%;text-align:left;border:1px solid #e50914;border-radius:12px;background:#ffffff0b;padding:.45rem .65rem;max-height:7.5rem;overflow:auto}
+#calledPanel summary{font-weight:800;color:#fff;cursor:pointer;min-height:28px}
+#calledNumbers{font-size:.84rem;line-height:1.6;color:#fff;overflow-wrap:anywhere;padding-top:.25rem}
+#calledNumbers .called-number{display:inline-block;margin:.12rem .18rem;padding:.08rem .4rem;border:1px solid #e50914;border-radius:7px;background:#202020;font-variant-numeric:tabular-nums}
 #stage{flex:1;min-height:0;container-type:size;display:grid;place-items:center}
 #board,#chooser{width:min(100cqw,82cqh);display:grid;gap:1.2cqmin}
 #cartelaTag{display:flex;align-items:center;justify-content:center;margin:0 auto;padding:.22rem .75rem;border:1px solid #f4b35f;border-radius:999px;background:linear-gradient(135deg,#fff0d8,#ffe0ad);color:#713b0b;font-size:.78rem;font-weight:900;letter-spacing:.08em;box-shadow:0 3px 10px #0002}
@@ -49,6 +53,10 @@ html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
     <div id="ball"></div>
     <div><div id="goal"></div><div id="mine"></div><div id="history"></div></div>
   </div>
+  <details id="calledPanel">
+    <summary>Called numbers <span id="calledCount">(0)</span></summary>
+    <div id="calledNumbers" aria-live="polite">No numbers called yet.</div>
+  </details>
   <div id="stage">
     <div id="chooser">
       <div id="picker"></div>
@@ -97,7 +105,7 @@ function render(s) {
   const picking = !s.called.length && (!s.card || choosing);
   $("menu").hidden = true;
   $("game").hidden = false;
-  $("info").textContent = solo ? "You vs System · System has a 70% round advantage" : "Room " + $("code").value + " · " + s.players.join(", ");
+  $("info").textContent = solo ? "" : "Room " + $("code").value + " · " + s.players.join(", ");
   $("goal").textContent = "Win with: " + PATTERNS[s.pattern][0];
   $("mine").textContent = s.no ? "Your cartela: #" + String(s.no).padStart(3, "0") : "Choose your cartela";
   $("cartelaTag").textContent = s.no ? "CARTELA  № " + String(s.no).padStart(3, "0") : "CARTELA · NOT SELECTED";
@@ -107,6 +115,12 @@ function render(s) {
     speechSynthesis.speak(new SpeechSynthesisUtterance(letter(last)));
   lastSpoken = last;
   $("history").textContent = s.called.slice(-5, -1).reverse().map(letter).join(", ");
+  $("calledCount").textContent = `(${s.called.length})`;
+  $("calledNumbers").replaceChildren(...(s.called.length
+    ? s.called.map((n) => Object.assign(document.createElement("span"), {
+        className: "called-number", textContent: letter(n), title: "Called number"
+      }))
+    : [Object.assign(document.createElement("span"), { textContent: "No numbers called yet." })]));
 
   $("chooser").hidden = !picking;
   $("board").hidden = picking;

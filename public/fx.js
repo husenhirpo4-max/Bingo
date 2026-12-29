@@ -160,20 +160,31 @@ document.addEventListener("click", (e) => {
 }, true);
 })();
 
-// Colour scheme: deep navy, teal and amber
+// Unified premium red, white and black visual identity across every game.
 (() => {
 const css = document.createElement("style");
 css.textContent = `
-:root{--ink:#f4fbff;--tile:#123456;--hot:#ff7a45;--daub:#ff7a45;--gold:#ffc857}
-html{background:linear-gradient(160deg,#0f4c5c,#0b1f3a 45%,#081226) fixed #081226}
-h1{text-shadow:0 3px 14px #000a}
-button,input,select{border:1px solid #2ec4b6!important;border-radius:14px!important;background-color:#123456;color:#fff}
-#create,#join,#solo,#bet,#play,#call,#spin,#launch,#roll,#bingo{background:linear-gradient(135deg,#ffc857,#ff7a45)!important;color:#1b1030!important;border:0!important}
-button[aria-pressed=true]{background:#2ec4b6!important;color:#06222a!important}
-section,#result:not(:empty),#list:not(:empty){background:#ffffff12;border:1px solid #2ec4b655!important;border-radius:18px;box-shadow:none;padding:.6rem}
+:root{color-scheme:dark;--ink:#fff;--tile:#171717;--hot:#e50914;--daub:#e50914;--gold:#fff}
+html{background:radial-gradient(ellipse at 50% 0,#3a080b 0%,#171717 48%,#050505 100%) fixed #050505;color:#fff}
+body{color:#fff!important}
+h1{color:#fff;text-shadow:0 3px 18px #e5091488}
+a{color:#ff5a60}
+button,input,select{border:1px solid #e50914!important;border-radius:14px!important;background:linear-gradient(145deg,#242424,#101010)!important;color:#fff!important;box-shadow:0 3px 0 #65070b,0 8px 20px #0008}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#create,#join,#solo,#bet,#play,#call,#spin,#launch,#roll,#bingo,#cash,#refill{background:linear-gradient(135deg,#ff343d,#b9000a)!important;color:#fff!important;border:1px solid #ff7378!important}
+button[aria-pressed=true],#picker button[aria-pressed=true]{background:linear-gradient(145deg,#fff,#d9d9d9)!important;color:#111!important;border-color:#fff!important}
+#card button{background:radial-gradient(circle at 32% 25%,#555,#171717 70%)!important;color:#fff!important;border:1px solid #e50914!important}
+#card button.on{background:radial-gradient(circle at 32% 25%,#ff7378,#bd0009 72%)!important;color:#fff!important;box-shadow:0 0 18px #e5091499}
+#head span{color:#fff;text-shadow:0 0 12px #e50914}
+#ball{color:#111!important;background:radial-gradient(circle at 32% 25%,#fff,#ddd 58%,#888)!important;border:2px solid #e50914}
+section,#result:not(:empty),#list:not(:empty){background:#ffffff0d;border:1px solid #e5091488!important;border-radius:18px;box-shadow:0 12px 30px #0008;padding:.7rem}
 #picker{display:grid;grid-template-columns:repeat(5,1fr);gap:.35rem;max-height:16rem;overflow-y:auto}
-#picker button{min-width:0;padding:0;box-shadow:none}
-#picker button:disabled{opacity:.3;text-decoration:line-through}`;
+#picker button{min-width:0;padding:0}
+#picker button:disabled{opacity:.3;text-decoration:line-through}
+#disc{border:5px solid #fff;box-shadow:0 0 0 4px #e50914,0 12px 30px #000}
+#cartelaTag{background:linear-gradient(135deg,#fff,#ddd)!important;color:#111!important;border:2px solid #e50914!important}
+#info{display:none!important}
+`;
 document.head.append(css);
 const o = document.querySelector('#gameMenu option[value="/friends.html"]');
 if (o) o.text = "15 games (solo or friends)";

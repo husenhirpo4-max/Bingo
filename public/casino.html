@@ -188,7 +188,7 @@ const reds = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
 const seg = 360 / 37;
 let turn = 0;
 $("disc").style.background = `conic-gradient(${order.map((n, i) =>
-  `${!n ? "#0a8f4a" : reds.includes(n) ? "#d11d45" : "#111"} ${i * seg}deg ${(i + 1) * seg}deg`)})`;
+  `${!n ? "#fff" : reds.includes(n) ? "#d71920" : "#111"} ${i * seg}deg ${(i + 1) * seg}deg`)})`;
 order.forEach((n, i) => {
   const t = document.createElement("span");
   t.textContent = n;
