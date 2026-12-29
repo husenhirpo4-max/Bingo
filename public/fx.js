@@ -98,3 +98,64 @@ a.textContent = "Bet with friends";
 a.style.cssText = "display:block;padding:.6rem";
 document.querySelector("h1").after(a);
 })();
+
+// One game menu, tidy full-width controls, phone number field
+(() => {
+const css = document.createElement("style");
+css.textContent = `
+#menu,#game{display:flex;flex-direction:column;gap:.6rem}
+#menu input,#menu button,#menu p,#game>button,#game>select,#game>input,#gameMenu,h1+button{width:100%;margin:0}
+#menu br{display:none}
+#picks{display:flex;gap:.4rem}
+#picks button{flex:1;margin:0}
+#gameMenu{margin:.4rem 0}
+section button,section select,section input{width:100%;margin:.3rem 0}
+canvas{height:auto}
+#disc{width:min(16rem,70vw);height:min(16rem,70vw)}
+#reels span{width:28%!important}`;
+document.head.append(css);
+
+const path = location.pathname;
+const casino = path.startsWith("/casino");
+document.querySelectorAll('a[href="/"],a[href^="/casino"],a[href^="/friends"]').forEach((a) =>
+  (a.parentElement.tagName === "P" ? a.parentElement : a).remove());
+
+const menu = document.createElement("select");
+menu.id = "gameMenu";
+menu.setAttribute("aria-label", "Choose a game");
+[["/", "Bingo"], ["/friends.html", "Bet with friends (play coins)"], ["/casino.html#rocket", "Rocket"],
+ ["/casino.html#slots", "Slots"], ["/casino.html#roulette", "Roulette"], ["/casino.html#dice", "Dice"]]
+  .forEach(([v, t]) => menu.add(new Option(t, v)));
+document.querySelector("h1").after(menu);
+
+const show = () => {
+  const g = location.hash.slice(1) || "rocket";
+  const button = document.querySelector(`nav [data-g="${g}"]`);
+  if (button) { button.click(); menu.value = "/casino.html#" + g; }
+};
+if (casino) {
+  document.querySelector("nav").hidden = true;
+  document.querySelector("nav").style.display = "none";
+  addEventListener("hashchange", show);
+  // wait for the page's own script to attach its handlers
+  addEventListener("DOMContentLoaded", show);
+} else menu.value = path.startsWith("/friends") ? "/friends.html" : "/";
+menu.onchange = () => location.assign(menu.value);
+
+const name = document.getElementById("name");
+if (!name) return;
+const phone = document.createElement("input");
+Object.assign(phone, { type: "tel", inputMode: "numeric", maxLength: 10, placeholder: "Phone: 0912345678" });
+phone.setAttribute("aria-label", "Phone number");
+try { phone.value = localStorage.getItem("phone") || ""; } catch {}
+name.after(phone);
+document.addEventListener("click", (e) => {
+  if (!["create", "join"].includes(e.target.id)) return;
+  if (!/^09\d{8}$/.test(phone.value)) {
+    e.stopPropagation();
+    document.getElementById("status").textContent = "Enter a phone number like 0912345678.";
+    return;
+  }
+  try { localStorage.setItem("phone", phone.value); } catch {}
+}, true);
+})();
