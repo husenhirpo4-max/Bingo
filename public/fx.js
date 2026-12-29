@@ -159,3 +159,22 @@ document.addEventListener("click", (e) => {
   try { localStorage.setItem("phone", phone.value); } catch {}
 }, true);
 })();
+
+// Colour scheme: deep navy, teal and amber
+(() => {
+const css = document.createElement("style");
+css.textContent = `
+:root{--ink:#f4fbff;--tile:#123456;--hot:#ff7a45;--daub:#ff7a45;--gold:#ffc857}
+html{background:linear-gradient(160deg,#0f4c5c,#0b1f3a 45%,#081226) fixed #081226}
+h1{text-shadow:0 3px 14px #000a}
+button,input,select{border:1px solid #2ec4b6!important;border-radius:14px!important;background-color:#123456;color:#fff}
+#create,#join,#solo,#bet,#play,#call,#spin,#launch,#roll,#bingo{background:linear-gradient(135deg,#ffc857,#ff7a45)!important;color:#1b1030!important;border:0!important}
+button[aria-pressed=true]{background:#2ec4b6!important;color:#06222a!important}
+section,#result:not(:empty),#list:not(:empty){background:#ffffff12;border:1px solid #2ec4b655!important;border-radius:18px;box-shadow:none;padding:.6rem}
+#picker{display:grid;grid-template-columns:repeat(5,1fr);gap:.35rem;max-height:16rem;overflow-y:auto}
+#picker button{min-width:0;padding:0;box-shadow:none}
+#picker button:disabled{opacity:.3;text-decoration:line-through}`;
+document.head.append(css);
+const o = document.querySelector('#gameMenu option[value="/friends.html"]');
+if (o) o.text = "15 games (solo or friends)";
+})();

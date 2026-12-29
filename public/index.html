@@ -31,6 +31,8 @@ button,input{font:inherit;padding:.7rem;margin:.25rem;border-radius:.5rem;border
   <button id="invite">Copy invite link</button>
   <div id="ball"></div>
   <div id="history"></div>
+  <p id="mine"></p>
+  <div id="picker"></div>
   <div id="head"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
   <div id="card"></div>
   <button id="call">Call number</button>
@@ -44,7 +46,8 @@ button,input{font:inherit;padding:.7rem;margin:.25rem;border-radius:.5rem;border
 </div>
 <p id="status" role="status"></p>
 <script src="/fx.js"></script>
-<script>
+<script type="module">
+import { cartela } from "/games.js";
 const $ = (id) => document.getElementById(id);
 let ws, solo, state, lastCard, lastSpoken, failed, marks = new Set();
 const shuffle = (a) => {
@@ -58,11 +61,8 @@ const range = (from, n) => Array.from({ length: n }, (_, i) => from + i);
 const letter = (n) => "BINGO"[Math.floor((n - 1) / 15)] + " " + n;
 
 function newSolo() {
-  const cols = range(0, 5).map((c) => shuffle(range(c * 15 + 1, 15)).slice(0, 5));
-  const card = range(0, 5).flatMap((r) => cols.map((col) => col[r]));
-  card[12] = 0;
   solo = { deck: shuffle(range(1, 75)) };
-  render({ card, called: [], winner: null, host: true });
+  render({ card: null, no: null, taken: [], called: [], winner: null, host: true });
 }
 
 function won() {
@@ -88,7 +88,20 @@ function render(s) {
     speechSynthesis.speak(new SpeechSynthesisUtterance(letter(last)));
   lastSpoken = last;
   $("history").textContent = s.called.slice(-6, -1).reverse().map(letter).join(", ");
-  $("card").replaceChildren(...s.card.map((n) => {
+  $("mine").textContent = s.no ? "Your cartela: " + s.no : "Choose your cartela";
+  $("picker").hidden = s.called.length > 0;
+  const top = $("picker").scrollTop;
+  $("picker").replaceChildren(...range(1, 200).map((n) => {
+    const b = document.createElement("button");
+    b.textContent = n;
+    b.disabled = n !== s.no && s.taken.includes(n);
+    b.setAttribute("aria-pressed", n === s.no);
+    b.onclick = () => solo ? render({ ...state, no: n, card: cartela(n) }) : ws.send("pick:" + n);
+    return b;
+  }));
+  $("picker").scrollTop = top;
+  $("head").hidden = !s.card;
+  $("card").replaceChildren(...(s.card || []).map((n) => {
     const b = document.createElement("button");
     b.textContent = n || "Free";
     b.className = !n || marks.has(n) ? "on" : "";
@@ -136,6 +149,7 @@ function connect(create) {
 }
 
 function call() {
+  if (!state.card) return ($("status").textContent = "Choose a cartela first.");
   if (!solo) {
     if (ws.readyState === 1) ws.send("call");
     return;
@@ -153,7 +167,7 @@ $("join").onclick = () => connect(false);
 $("call").onclick = call;
 $("bingo").onclick = () => {
   if (!solo) return ws.send("bingo");
-  if (won()) render({ ...state, winner: "You" });
+  if (state.card && won()) render({ ...state, winner: "You" });
   else $("status").textContent = "No line yet. Keep playing.";
 };
 $("again").onclick = () => (solo ? newSolo() : ws.send("new"));
