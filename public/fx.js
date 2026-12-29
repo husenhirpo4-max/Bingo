@@ -178,3 +178,28 @@ document.head.append(css);
 const o = document.querySelector('#gameMenu option[value="/friends.html"]');
 if (o) o.text = "15 games (solo or friends)";
 })();
+
+// Every game by name in the dropdown
+import("/games.js").then(({ GAMES }) => {
+  const menu = document.getElementById("gameMenu");
+  const old = menu.querySelector('option[value="/friends.html"]');
+  const group = (label, items) => {
+    const g = document.createElement("optgroup");
+    g.label = label;
+    items.forEach(([v, t]) => g.append(new Option(t, v)));
+    return g;
+  };
+  old.replaceWith(group("15 games: solo or friends",
+    Object.entries(GAMES).map(([k, x]) => ["/friends.html#" + k, x.name])));
+  menu.add(new Option("🐍 Snake", "/snake.html"), 1);
+  const sync = () => {
+    const p = location.pathname, h = location.hash;
+    if (p.startsWith("/snake")) menu.value = "/snake.html";
+    else if (p.startsWith("/friends")) menu.value = "/friends.html" + (h || "#coin");
+    else if (p.startsWith("/casino")) menu.value = "/casino.html" + (h || "#rocket");
+    else menu.value = "/";
+  };
+  sync();
+  addEventListener("hashchange", sync);
+  document.getElementById("type")?.addEventListener("change", (e) => (menu.value = "/friends.html#" + e.target.value));
+});

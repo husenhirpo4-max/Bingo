@@ -62,7 +62,18 @@ function solo(m) {
   $("play").hidden = true;
 }
 
+let wanted;
+function pickGame() {
+  const k = location.hash.slice(1);
+  if (!GAMES[k]) return;
+  wanted = k;
+  document.querySelector("h1").textContent = GAMES[k].name;
+  if (local || ws) send({ type: "game", game: k });
+}
+addEventListener("hashchange", pickGame);
+
 function render(s) {
+  const first = $("game").hidden;
   $("menu").hidden = true;
   $("game").hidden = false;
   if (s.game !== game) {
@@ -91,6 +102,7 @@ function render(s) {
   if (round !== undefined && s.round !== round)
     s.result.some((l) => l.includes("🏆") && l.startsWith((local ? "You" : $("name").value.trim()) + ":")) ? FX.win() : FX.spin();
   round = s.round;
+  if (first && !local && s.host && wanted && wanted !== s.game) send({ type: "game", game: wanted });
 }
 
 function connect(create) {
@@ -117,10 +129,11 @@ function connect(create) {
   };
 }
 $("solo").onclick = () => {
-  local = { game: "coin", coins: 1000, result: [], round: 0 };
+  local = { game: wanted || "coin", coins: 1000, result: [], round: 0 };
   $("bet").textContent = "Bet and play";
   solo({});
 };
+pickGame();
 $("create").onclick = () => connect(true);
 $("join").onclick = () => connect(false);
 $("type").onchange = () => send({ type: "game", game: $("type").value });

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snake</title>
+<style>
+body{margin:0 auto;max-width:26rem;font:1rem system-ui,sans-serif;text-align:center;color:#fff;background:#0b1f3a}
+html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column;gap:.35rem}
+#app header{display:grid;grid-template-columns:1fr auto;gap:.4rem}
+#app h1{grid-column:1/-1;font-size:1.3rem;margin:0}
+#app header #gameMenu{grid-row:2;grid-column:1;margin:0}
+#app header button{grid-row:2;grid-column:2;width:auto;margin:0}
+.row{display:flex;gap:.4rem}
+.row>*{flex:1;margin:0}
+#stage{flex:1;min-height:0;container-type:size;display:grid;place-items:center}
+#app canvas{width:min(100cqw,100cqh);height:min(100cqw,100cqh);touch-action:none;background:#06122a;border-radius:12px}
+#pad{display:grid;grid-template-columns:repeat(3,4.5rem);justify-content:center;gap:.3rem}
+#pad button{margin:0;font-size:1.3rem;touch-action:none}
+#app p{margin:0}
+</style>
+<body id="app">
+<header><h1>Snake</h1></header>
+<div class="row">
+  <select id="level" aria-label="Level">
+    <option value="0">Easy</option><option value="1">Medium</option>
+    <option value="2">Hard</option><option value="3">Expert</option>
+  </select>
+  <button id="start">Start</button>
+</div>
+<p id="score"></p>
+<div id="stage"><canvas id="c" width="340" height="340"></canvas></div>
+<div id="pad">
+  <span></span><button data-d="0,-1" aria-label="Up">▲</button><span></span>
+  <button data-d="-1,0" aria-label="Left">◀</button><button data-d="0,1" aria-label="Down">▼</button><button data-d="1,0" aria-label="Right">▶</button>
+</div>
+<p id="msg" role="status"></p>
+<script src="/fx.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const g = $("c").getContext("2d"), N = 17, S = 20;
+const LEVELS = [
+  { ms: 230, walls: false, rocks: 0, text: "Slow. Edges wrap around." },
+  { ms: 170, walls: false, rocks: 6, text: "Faster, with a few rocks." },
+  { ms: 135, walls: true, rocks: 8, text: "Walls end the game." },
+  { ms: 100, walls: true, rocks: 16, text: "Very fast, many rocks." },
+];
+let snake, dir, turns, food, rocks, score, timer, running = false, alive = false, level = LEVELS[0];
+
+const hit = (list, [x, y]) => list.some(([a, b]) => a === x && b === y);
+function freeCell() {
+  const free = [];
+  for (let x = 0; x < N; x++)
+    for (let y = 0; y < N; y++)
+      // keep rocks away from the starting row
+      if (!hit(snake, [x, y]) && !hit(rocks, [x, y]) && (alive || y !== 8)) free.push([x, y]);
+  return free[Math.floor(Math.random() * free.length)];
+}
+const key = () => "snake-best-" + $("level").value;
+function best() {
+  try { return Number(localStorage.getItem(key())) || 0; } catch { return 0; }
+}
+function reset() {
+  clearTimeout(timer);
+  level = LEVELS[$("level").value];
+  snake = [[4, 8], [3, 8], [2, 8]];
+  dir = [1, 0];
+  turns = [];
+  rocks = [];
+  score = 0;
+  running = alive = false;
+  for (let i = 0; i < level.rocks; i++) rocks.push(freeCell());
+  food = freeCell();
+  $("start").textContent = "Start";
+  $("msg").textContent = level.text;
+  draw();
+}
+function draw() {
+  g.clearRect(0, 0, 340, 340);
+  g.strokeStyle = level.walls ? "#ff5c5c" : "#2ec4b6";
+  g.lineWidth = 3;
+  g.strokeRect(1.5, 1.5, 337, 337);
+  const box = ([x, y], color) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.roundRect ? g.roundRect(x * S + 1, y * S + 1, S - 2, S - 2, 6) : g.rect(x * S + 1, y * S + 1, S - 2, S - 2);
+    g.fill();
+  };
+  rocks.forEach((r) => box(r, "#8d99ae"));
+  snake.forEach((p, i) => box(p, i ? (i % 2 ? "#3ddc84" : "#2bb56b") : "#ffc857"));
+  if (food) {
+    g.font = "18px system-ui";
+    g.fillText("🍎", food[0] * S, food[1] * S + 17);
+  }
+  $("score").textContent = "Score " + score + " · Best " + best();
+}
+function end(text) {
+  running = alive = false;
+  $("start").textContent = "Play again";
+  $("msg").textContent = text;
+}
+function step() {
+  dir = turns.shift() || dir;
+  let x = snake[0][0] + dir[0], y = snake[0][1] + dir[1];
+  if (!level.walls) { x = (x + N) % N; y = (y + N) % N; }
+  const eats = food && x === food[0] && y === food[1];
+  const body = eats ? snake : snake.slice(0, -1);
+  if (x < 0 || y < 0 || x >= N || y >= N || hit(body, [x, y]) || hit(rocks, [x, y])) {
+    window.FX?.lose();
+    return end("Game over. Score " + score);
+  }
+  snake = [[x, y], ...body];
+  if (eats) {
+    score++;
+    window.FX?.call();
+    try { if (score > best()) localStorage.setItem(key(), score); } catch {}
+    food = freeCell();
+  }
+  draw();
+  if (!food) { window.FX?.win(); return end("You filled the board!"); }
+  timer = setTimeout(step, Math.max(70, level.ms - score * 2));
+}
+function pause() {
+  clearTimeout(timer);
+  running = false;
+  $("start").textContent = "Resume";
+}
+$("start").onclick = () => {
+  if (running) return pause();
+  if ($("start").textContent === "Play again") reset();
+  running = alive = true;
+  $("start").textContent = "Pause";
+  $("msg").textContent = "";
+  timer = setTimeout(step, level.ms);
+};
+function turn(x, y) {
+  const last = turns.at(-1) || dir;
+  // no reversing, and remember at most two quick turns
+  if (running && turns.length < 2 && x !== -last[0] && y !== -last[1]) turns.push([x, y]);
+}
+document.querySelectorAll("#pad button").forEach((b) =>
+  (b.onpointerdown = () => turn(...b.dataset.d.split(",").map(Number))));
+let from;
+$("c").onpointerdown = (e) => (from = [e.clientX, e.clientY]);
+$("c").onpointermove = (e) => {
+  if (!from) return;
+  const dx = e.clientX - from[0], dy = e.clientY - from[1];
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+  Math.abs(dx) > Math.abs(dy) ? turn(Math.sign(dx), 0) : turn(0, Math.sign(dy));
+  from = [e.clientX, e.clientY];
+};
+onpointerup = () => (from = null);
+onkeydown = (e) => {
+  const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (d) { e.preventDefault(); turn(...d); }
+};
+$("level").onchange = reset;
+document.addEventListener("visibilitychange", () => document.hidden && running && pause());
+reset();
+</script>
+</body>
+</html>

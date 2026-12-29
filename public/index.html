@@ -67,7 +67,7 @@ html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
 <script type="module">
 import { cartela, complete, randomPattern, PATTERNS } from "/games.js";
 const $ = (id) => document.getElementById(id);
-let ws, solo, state, lastCard, lastSpoken, failed, choosing, seen, hold = 0, page = 0, marks = new Set();
+let ws, solo, state, lastCard, lastSpoken, failed, choosing, seen, drawn = 0, hold = 0, page = 0, marks = new Set();
 const range = (from, n) => Array.from({ length: n }, (_, i) => from + i);
 const letter = (n) => "BINGO"[Math.floor((n - 1) / 15)] + " " + n;
 const button = (text, onclick) => Object.assign(document.createElement("button"), { textContent: text, onclick });
@@ -88,6 +88,8 @@ function choose(n) {
 
 function render(s) {
   state = s;
+  if (s.called.length < drawn) marks = new Set();
+  drawn = s.called.length;
   if (String(s.card) !== lastCard) { lastCard = String(s.card); marks = new Set(); }
   if (s.called.length) choosing = false;
   const picking = !s.called.length && (!s.card || choosing);
@@ -114,7 +116,6 @@ function render(s) {
   $("page").textContent = `${page * 25 + 1} to ${page * 25 + 25}`;
   $("card").replaceChildren(...(s.card || []).map((n) => {
     const b = button(n || "Free", () => {
-      if (!state.called.includes(n)) return;
       marks.has(n) ? marks.delete(n) : marks.add(n);
       b.classList.toggle("on");
     });
