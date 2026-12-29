@@ -7,6 +7,7 @@
 :root{color-scheme:light dark;--bg:#e8f1ee;--ink:#12302b;--tile:#fff;--daub:#c2267a}
 @media(prefers-color-scheme:dark){:root{--bg:#102622;--ink:#e8f1ee;--tile:#1b3a34}}
 body{margin:0 auto;max-width:26rem;padding:1rem;background:var(--bg);color:var(--ink);font:1rem system-ui,sans-serif;text-align:center}
+a{color:inherit}
 button,input{font:inherit;padding:.7rem;margin:.25rem;border-radius:.5rem;border:2px solid var(--ink);background:var(--tile);color:var(--ink)}
 #card,#head{display:grid;grid-template-columns:repeat(5,1fr);gap:.3rem}
 #head{font-size:1.8rem;font-weight:800;margin-top:1rem}
@@ -16,6 +17,7 @@ button,input{font:inherit;padding:.7rem;margin:.25rem;border-radius:.5rem;border
 [hidden]{display:none!important}
 </style>
 <h1>Bingo night</h1>
+<p><a href="/casino.html">More games</a></p>
 <div id="menu">
   <button id="solo">Play alone</button>
   <p>Or play with friends</p>
@@ -26,6 +28,7 @@ button,input{font:inherit;padding:.7rem;margin:.25rem;border-radius:.5rem;border
 </div>
 <div id="game" hidden>
   <div id="info"></div>
+  <button id="invite">Copy invite link</button>
   <div id="ball"></div>
   <div id="history"></div>
   <div id="head"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
@@ -34,11 +37,15 @@ button,input{font:inherit;padding:.7rem;margin:.25rem;border-radius:.5rem;border
   <button id="bingo">Bingo!</button>
   <button id="again">New round</button>
   <button id="leave">Leave</button>
+  <p>
+    <label id="autoBox"><input type="checkbox" id="auto"> Auto call</label>
+    <label><input type="checkbox" id="voice"> Voice</label>
+  </p>
 </div>
 <p id="status" role="status"></p>
 <script>
 const $ = (id) => document.getElementById(id);
-let ws, solo, state, lastCard, marks = new Set();
+let ws, solo, state, lastCard, lastSpoken, failed, marks = new Set();
 const shuffle = (a) => {
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -73,21 +80,26 @@ function render(s) {
   $("game").hidden = false;
   $("info").textContent = solo ? "Single player"
     : "Room " + $("code").value + ". Players: " + s.players.join(", ");
+  $("invite").hidden = !!solo;
   const last = s.called.at(-1);
   $("ball").textContent = last ? letter(last) : "Ready";
+  if (last !== lastSpoken && last && $("voice").checked && window.speechSynthesis)
+    speechSynthesis.speak(new SpeechSynthesisUtterance(letter(last)));
+  lastSpoken = last;
   $("history").textContent = s.called.slice(-6, -1).reverse().map(letter).join(", ");
   $("card").replaceChildren(...s.card.map((n) => {
     const b = document.createElement("button");
     b.textContent = n || "Free";
     b.className = !n || marks.has(n) ? "on" : "";
     b.onclick = () => {
-      if (!s.called.includes(n)) return;
+      if (!state.called.includes(n)) return;
       marks.has(n) ? marks.delete(n) : marks.add(n);
       b.classList.toggle("on");
     };
     return b;
   }));
   $("call").hidden = !s.host || !!s.winner;
+  $("autoBox").hidden = !s.host;
   $("again").hidden = !s.host;
   $("bingo").hidden = !!s.winner;
   $("status").textContent = s.winner ? s.winner + " won!"
@@ -106,31 +118,54 @@ function connect(create) {
   if (!id) sessionStorage.setItem("id", (id = crypto.randomUUID()));
   const q = new URLSearchParams({ room: code, name, id });
   if (create) q.set("create", "1");
+  if (ws) ws.onclose = null;
+  failed = false;
   ws = new WebSocket(location.origin.replace("http", "ws") + "/ws?" + q);
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
+    if (data.error) failed = true;
     if (data.error || data.notice) $("status").textContent = data.error || data.notice;
     else render(data);
   };
   ws.onclose = () => {
-    if (!$("game").hidden) $("status").textContent = "Disconnected. Tap Leave, then join again with the same code.";
+    if ($("game").hidden || failed) return;
+    $("status").textContent = "Connection lost. Reconnecting...";
+    setTimeout(() => connect(false), 3000);
   };
 }
+
+function call() {
+  if (!solo) {
+    if (ws.readyState === 1) ws.send("call");
+    return;
+  }
+  if (solo.deck.length) state.called.push(solo.deck.pop());
+  render(state);
+}
+setInterval(() => {
+  if ($("auto").checked && state && state.host && !state.winner) call();
+}, 5000);
 
 $("solo").onclick = newSolo;
 $("create").onclick = () => connect(true);
 $("join").onclick = () => connect(false);
-$("call").onclick = () => {
-  if (!solo) return ws.send("call");
-  if (solo.deck.length) state.called.push(solo.deck.pop());
-  render(state);
-};
+$("call").onclick = call;
 $("bingo").onclick = () => {
   if (!solo) return ws.send("bingo");
   if (won()) render({ ...state, winner: "You" });
   else $("status").textContent = "No line yet. Keep playing.";
 };
 $("again").onclick = () => (solo ? newSolo() : ws.send("new"));
-$("leave").onclick = () => location.reload();
+$("leave").onclick = () => location.assign("/");
+$("invite").onclick = async () => {
+  const link = location.origin + "/?room=" + $("code").value;
+  try {
+    await navigator.clipboard.writeText(link);
+    $("status").textContent = "Invite link copied.";
+  } catch {
+    $("status").textContent = link;
+  }
+};
+$("code").value = new URLSearchParams(location.search).get("room") || "";
 </script>
 </html>
