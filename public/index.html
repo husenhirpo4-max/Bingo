@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bingo night</title>
+<style>
+:root{color-scheme:light dark;--bg:#e8f1ee;--ink:#12302b;--tile:#fff;--daub:#c2267a}
+@media(prefers-color-scheme:dark){:root{--bg:#102622;--ink:#e8f1ee;--tile:#1b3a34}}
+body{margin:0 auto;max-width:26rem;padding:1rem;background:var(--bg);color:var(--ink);font:1rem system-ui,sans-serif;text-align:center}
+button,input{font:inherit;padding:.7rem;margin:.25rem;border-radius:.5rem;border:2px solid var(--ink);background:var(--tile);color:var(--ink)}
+#card,#head{display:grid;grid-template-columns:repeat(5,1fr);gap:.3rem}
+#head{font-size:1.8rem;font-weight:800;margin-top:1rem}
+#card button{margin:0;padding:0;aspect-ratio:1;border-radius:50%;font-size:1.3rem}
+#card button.on{background:var(--daub);border-color:var(--daub);color:#fff}
+#ball{font-size:3rem;font-weight:800;margin:.5rem}
+[hidden]{display:none!important}
+</style>
+<h1>Bingo night</h1>
+<div id="menu">
+  <button id="solo">Play alone</button>
+  <p>Or play with friends</p>
+  <input id="name" placeholder="Your name" maxlength="20">
+  <button id="create">Create room</button><br>
+  <input id="code" placeholder="Room code" maxlength="5">
+  <button id="join">Join room</button>
+</div>
+<div id="game" hidden>
+  <div id="info"></div>
+  <div id="ball"></div>
+  <div id="history"></div>
+  <div id="head"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
+  <div id="card"></div>
+  <button id="call">Call number</button>
+  <button id="bingo">Bingo!</button>
+  <button id="again">New round</button>
+  <button id="leave">Leave</button>
+</div>
+<p id="status" role="status"></p>
+<script>
+const $ = (id) => document.getElementById(id);
+let ws, solo, state, lastCard, marks = new Set();
+const shuffle = (a) => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const range = (from, n) => Array.from({ length: n }, (_, i) => from + i);
+const letter = (n) => "BINGO"[Math.floor((n - 1) / 15)] + " " + n;
+
+function newSolo() {
+  const cols = range(0, 5).map((c) => shuffle(range(c * 15 + 1, 15)).slice(0, 5));
+  const card = range(0, 5).flatMap((r) => cols.map((col) => col[r]));
+  card[12] = 0;
+  solo = { deck: shuffle(range(1, 75)) };
+  render({ card, called: [], winner: null, host: true });
+}
+
+function won() {
+  const five = range(0, 5);
+  return [
+    ...five.map((r) => five.map((c) => r * 5 + c)),
+    ...five.map((c) => five.map((r) => r * 5 + c)),
+    five.map((i) => i * 6), five.map((i) => i * 4 + 4),
+  ].some((l) => l.every((i) => !state.card[i] || state.called.includes(state.card[i])));
+}
+
+function render(s) {
+  state = s;
+  if (String(s.card) !== lastCard) { lastCard = String(s.card); marks = new Set(); }
+  $("menu").hidden = true;
+  $("game").hidden = false;
+  $("info").textContent = solo ? "Single player"
+    : "Room " + $("code").value + ". Players: " + s.players.join(", ");
+  const last = s.called.at(-1);
+  $("ball").textContent = last ? letter(last) : "Ready";
+  $("history").textContent = s.called.slice(-6, -1).reverse().map(letter).join(", ");
+  $("card").replaceChildren(...s.card.map((n) => {
+    const b = document.createElement("button");
+    b.textContent = n || "Free";
+    b.className = !n || marks.has(n) ? "on" : "";
+    b.onclick = () => {
+      if (!s.called.includes(n)) return;
+      marks.has(n) ? marks.delete(n) : marks.add(n);
+      b.classList.toggle("on");
+    };
+    return b;
+  }));
+  $("call").hidden = !s.host || !!s.winner;
+  $("again").hidden = !s.host;
+  $("bingo").hidden = !!s.winner;
+  $("status").textContent = s.winner ? s.winner + " won!"
+    : s.host ? "" : "Waiting for the host to call.";
+}
+
+function connect(create) {
+  const name = $("name").value.trim();
+  const code = create
+    ? range(0, 5).map(() => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("")
+    : $("code").value.trim().toUpperCase();
+  if (!name || code.length !== 5)
+    return ($("status").textContent = "Enter your name and, to join, a 5-character code.");
+  $("code").value = code;
+  let id = sessionStorage.getItem("id");
+  if (!id) sessionStorage.setItem("id", (id = crypto.randomUUID()));
+  const q = new URLSearchParams({ room: code, name, id });
+  if (create) q.set("create", "1");
+  ws = new WebSocket(location.origin.replace("http", "ws") + "/ws?" + q);
+  ws.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.error || data.notice) $("status").textContent = data.error || data.notice;
+    else render(data);
+  };
+  ws.onclose = () => {
+    if (!$("game").hidden) $("status").textContent = "Disconnected. Tap Leave, then join again with the same code.";
+  };
+}
+
+$("solo").onclick = newSolo;
+$("create").onclick = () => connect(true);
+$("join").onclick = () => connect(false);
+$("call").onclick = () => {
+  if (!solo) return ws.send("call");
+  if (solo.deck.length) state.called.push(solo.deck.pop());
+  render(state);
+};
+$("bingo").onclick = () => {
+  if (!solo) return ws.send("bingo");
+  if (won()) render({ ...state, winner: "You" });
+  else $("status").textContent = "No line yet. Keep playing.";
+};
+$("again").onclick = () => (solo ? newSolo() : ws.send("new"));
+$("leave").onclick = () => location.reload();
+</script>
+</html>
