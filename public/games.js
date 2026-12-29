@@ -79,3 +79,24 @@ export function cartela(n) {
   out[12] = 0;
   return out;
 }
+
+// Winning patterns for Bingo
+const five = [0, 1, 2, 3, 4];
+const H = five.map((r) => five.map((c) => r * 5 + c));
+const V = five.map((c) => five.map((r) => r * 5 + c));
+const D = [five.map((i) => i * 6), five.map((i) => i * 4 + 4)];
+const ANY = [...H, ...V, ...D];
+export const PATTERNS = {
+  one: ["Any 1 line", [ANY, 1]],
+  two: ["Any 2 lines", [ANY, 2]],
+  diag1: ["1 diagonal line", [D, 1]],
+  diag2: ["Both diagonals", [D, 2]],
+  h2: ["2 horizontal lines", [H, 2]],
+  v3: ["3 vertical lines", [V, 3]],
+  cross: ["1 horizontal + 1 vertical", [H, 1], [V, 1]],
+  mix: ["1 horizontal + 1 diagonal", [H, 1], [D, 1]],
+  corners: ["4 corners", [[[0, 4, 20, 24]], 1]],
+};
+export const randomPattern = () => one(Object.keys(PATTERNS));
+export const complete = (card, called, key) => PATTERNS[key].slice(1).every(([lines, need]) =>
+  lines.filter((l) => l.every((i) => !card[i] || called.includes(card[i]))).length >= need);
