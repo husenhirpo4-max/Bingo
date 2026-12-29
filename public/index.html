@@ -1,123 +1,132 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bingo night</title>
 <style>
-:root{color-scheme:light dark;--bg:#e8f1ee;--ink:#12302b;--tile:#fff;--daub:#c2267a}
-@media(prefers-color-scheme:dark){:root{--bg:#102622;--ink:#e8f1ee;--tile:#1b3a34}}
-body{margin:0 auto;max-width:26rem;padding:1rem;background:var(--bg);color:var(--ink);font:1rem system-ui,sans-serif;text-align:center}
-a{color:inherit}
-button,input{font:inherit;padding:.7rem;margin:.25rem;border-radius:.5rem;border:2px solid var(--ink);background:var(--tile);color:var(--ink)}
-#card,#head{display:grid;grid-template-columns:repeat(5,1fr);gap:.3rem}
-#head{font-size:1.8rem;font-weight:800;margin-top:1rem}
-#card button{margin:0;padding:0;aspect-ratio:1;border-radius:50%;font-size:1.3rem}
-#card button.on{background:var(--daub);border-color:var(--daub);color:#fff}
-#ball{font-size:3rem;font-weight:800;margin:.5rem}
+body{margin:0 auto;max-width:26rem;font:1rem system-ui,sans-serif;text-align:center;color:#fff;background:#0b1f3a}
 [hidden]{display:none!important}
+html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column;gap:.35rem;padding-bottom:max(.5rem,env(safe-area-inset-bottom))!important}
+#app header{display:grid;grid-template-columns:1fr auto;gap:.4rem;align-items:center}
+#app h1{grid-column:1/-1;font-size:1.4rem;margin:0}
+#app header #gameMenu{grid-row:2;grid-column:1;margin:0;width:100%}
+#app header button{grid-row:2;grid-column:2;width:auto;margin:0}
+#app #menu{gap:.5rem}
+#app #menu p{margin:0}
+#app #game{flex:1;min-height:0;gap:.3rem}
+#app #game p{margin:0}
+#info{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
+#top{display:flex;align-items:center;gap:.5rem;text-align:left}
+#app #ball{width:4.2rem;height:4.2rem;margin:0;flex:none;font-size:1.2rem}
+#goal{font-weight:800;color:#ffc857}
+#history{font-size:.8rem}
+#stage{flex:1;min-height:0;container-type:size;display:grid;place-items:center}
+#board,#chooser{width:min(100cqw,82cqh);display:grid;gap:1.2cqmin}
+#head,#card,#picker{display:grid;grid-template-columns:repeat(5,1fr);gap:1.2cqmin}
+#head{font-weight:800;font-size:7cqmin}
+#app #card button,#app #picker button{aspect-ratio:1;width:100%;min-width:0;min-height:0;margin:0;padding:0;font-size:6cqmin!important}
+#app #picker button:disabled{opacity:.3;text-decoration:line-through}
+#pager{display:flex;justify-content:space-between;align-items:center}
+.bar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.35rem}
+#app .bar button{margin:0;padding:.3rem;width:100%}
+#app #status{margin:0;min-height:1.3rem;font-size:.9rem}
+#app input[type=checkbox]{min-height:0}
 </style>
-<h1>Bingo night</h1>
-<p><a href="/casino.html">More games</a></p>
+<body id="app">
+<header><h1>Bingo night</h1></header>
 <div id="menu">
   <button id="solo">Play alone</button>
   <p>Or play with friends</p>
   <input id="name" placeholder="Your name" maxlength="20">
-  <button id="create">Create room</button><br>
+  <button id="create">Create room</button>
   <input id="code" placeholder="Room code" maxlength="5">
   <button id="join">Join room</button>
 </div>
 <div id="game" hidden>
-  <div id="info"></div>
-  <button id="invite">Copy invite link</button>
-  <div id="ball"></div>
-  <div id="history"></div>
-  <p id="mine"></p>
-  <div id="picker"></div>
-  <div id="head"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
-  <div id="card"></div>
-  <button id="call">Call number</button>
-  <button id="bingo">Bingo!</button>
-  <button id="again">New round</button>
-  <button id="leave">Leave</button>
-  <p>
-    <label id="autoBox"><input type="checkbox" id="auto"> Auto call</label>
-    <label><input type="checkbox" id="voice"> Voice</label>
-  </p>
+  <p id="info"></p>
+  <div id="top">
+    <div id="ball"></div>
+    <div><div id="goal"></div><div id="mine"></div><div id="history"></div></div>
+  </div>
+  <div id="stage">
+    <div id="chooser">
+      <div id="picker"></div>
+      <div id="pager"><button id="prev">‹ Back</button><span id="page"></span><button id="next">Next ›</button></div>
+    </div>
+    <div id="board">
+      <div id="head"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
+      <div id="card"></div>
+    </div>
+  </div>
+  <div class="bar"><button id="call">Call</button><button id="bingo">Bingo!</button></div>
+  <div class="bar"><button id="change">Cartela</button><button id="invite">Invite</button><button id="again">New round</button><button id="leave">Leave</button></div>
+  <div><label id="autoBox"><input type="checkbox" id="auto"> Auto call</label> <label><input type="checkbox" id="voice"> Voice</label></div>
 </div>
 <p id="status" role="status"></p>
 <script src="/fx.js"></script>
 <script type="module">
-import { cartela } from "/games.js";
+import { cartela, complete, randomPattern, PATTERNS } from "/games.js";
 const $ = (id) => document.getElementById(id);
-let ws, solo, state, lastCard, lastSpoken, failed, marks = new Set();
-const shuffle = (a) => {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
+let ws, solo, state, lastCard, lastSpoken, failed, choosing, page = 0, marks = new Set();
 const range = (from, n) => Array.from({ length: n }, (_, i) => from + i);
 const letter = (n) => "BINGO"[Math.floor((n - 1) / 15)] + " " + n;
+const button = (text, onclick) => Object.assign(document.createElement("button"), { textContent: text, onclick });
 
 function newSolo() {
-  solo = { deck: shuffle(range(1, 75)) };
-  render({ card: null, no: null, taken: [], called: [], winner: null, host: true });
+  const deck = range(1, 75).map((n) => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  solo = { deck };
+  render({ card: state?.card || null, no: state?.no || null, taken: [], called: [], winner: null, host: true, pattern: randomPattern() });
 }
 
-function won() {
-  const five = range(0, 5);
-  return [
-    ...five.map((r) => five.map((c) => r * 5 + c)),
-    ...five.map((c) => five.map((r) => r * 5 + c)),
-    five.map((i) => i * 6), five.map((i) => i * 4 + 4),
-  ].some((l) => l.every((i) => !state.card[i] || state.called.includes(state.card[i])));
+function choose(n) {
+  choosing = false;
+  if (solo) return render({ ...state, no: n, card: cartela(n) });
+  ws.send("pick:" + n);
+  render(state);
 }
 
 function render(s) {
   state = s;
   if (String(s.card) !== lastCard) { lastCard = String(s.card); marks = new Set(); }
+  if (s.called.length) choosing = false;
+  const picking = !s.called.length && (!s.card || choosing);
   $("menu").hidden = true;
   $("game").hidden = false;
-  $("info").textContent = solo ? "Single player"
-    : "Room " + $("code").value + ". Players: " + s.players.join(", ");
-  $("invite").hidden = !!solo;
+  $("info").textContent = solo ? "Single player" : "Room " + $("code").value + " · " + s.players.join(", ");
+  $("goal").textContent = "Win with: " + PATTERNS[s.pattern][0];
+  $("mine").textContent = s.no ? "Your cartela: " + s.no : "Choose your cartela";
   const last = s.called.at(-1);
   $("ball").textContent = last ? letter(last) : "Ready";
-  if (last !== lastSpoken && last && $("voice").checked && window.speechSynthesis)
+  if (last && last !== lastSpoken && $("voice").checked && window.speechSynthesis)
     speechSynthesis.speak(new SpeechSynthesisUtterance(letter(last)));
   lastSpoken = last;
-  $("history").textContent = s.called.slice(-6, -1).reverse().map(letter).join(", ");
-  $("mine").textContent = s.no ? "Your cartela: " + s.no : "Choose your cartela";
-  $("picker").hidden = s.called.length > 0;
-  const top = $("picker").scrollTop;
-  $("picker").replaceChildren(...range(1, 200).map((n) => {
-    const b = document.createElement("button");
-    b.textContent = n;
+  $("history").textContent = s.called.slice(-5, -1).reverse().map(letter).join(", ");
+
+  $("chooser").hidden = !picking;
+  $("board").hidden = picking;
+  $("picker").replaceChildren(...range(page * 25 + 1, 25).map((n) => {
+    const b = button(n, () => choose(n));
     b.disabled = n !== s.no && s.taken.includes(n);
     b.setAttribute("aria-pressed", n === s.no);
-    b.onclick = () => solo ? render({ ...state, no: n, card: cartela(n) }) : ws.send("pick:" + n);
     return b;
   }));
-  $("picker").scrollTop = top;
-  $("head").hidden = !s.card;
+  $("page").textContent = `${page * 25 + 1} to ${page * 25 + 25}`;
   $("card").replaceChildren(...(s.card || []).map((n) => {
-    const b = document.createElement("button");
-    b.textContent = n || "Free";
-    b.className = !n || marks.has(n) ? "on" : "";
-    b.onclick = () => {
+    const b = button(n || "Free", () => {
       if (!state.called.includes(n)) return;
       marks.has(n) ? marks.delete(n) : marks.add(n);
       b.classList.toggle("on");
-    };
+    });
+    if (!n || marks.has(n) || (solo && s.called.includes(n))) b.className = "on";
     return b;
   }));
   $("call").hidden = !s.host || !!s.winner;
-  $("autoBox").hidden = !s.host;
+  $("bingo").hidden = !!solo || !!s.winner;
+  $("change").hidden = picking || s.called.length > 0;
+  $("invite").hidden = !!solo;
   $("again").hidden = !s.host;
-  $("bingo").hidden = !!s.winner;
-  $("status").textContent = s.winner ? s.winner + " won!"
-    : s.host ? "" : "Waiting for the host to call.";
+  $("autoBox").hidden = !s.host;
+  $("status").textContent = s.winner ? s.winner + " won!" : s.host ? "" : "Waiting for the host to call.";
 }
 
 function connect(create) {
@@ -150,27 +159,26 @@ function connect(create) {
 
 function call() {
   if (!state.card) return ($("status").textContent = "Choose a cartela first.");
-  if (!solo) {
-    if (ws.readyState === 1) ws.send("call");
-    return;
-  }
-  if (solo.deck.length) state.called.push(solo.deck.pop());
-  render(state);
+  if (!solo) return ws.readyState === 1 && ws.send("call");
+  if (state.winner || !solo.deck.length) return;
+  choosing = false;
+  const called = [...state.called, solo.deck.pop()];
+  // Single player: the app calls Bingo by itself
+  render({ ...state, called, winner: complete(state.card, called, state.pattern) ? "You" : null });
 }
 setInterval(() => {
-  if ($("auto").checked && state && state.host && !state.winner) call();
-}, 5000);
+  if ($("auto").checked && state && state.host && state.card && !state.winner) call();
+}, 4000);
 
 $("solo").onclick = newSolo;
 $("create").onclick = () => connect(true);
 $("join").onclick = () => connect(false);
 $("call").onclick = call;
-$("bingo").onclick = () => {
-  if (!solo) return ws.send("bingo");
-  if (state.card && won()) render({ ...state, winner: "You" });
-  else $("status").textContent = "No line yet. Keep playing.";
-};
+$("bingo").onclick = () => ws.send("bingo");
 $("again").onclick = () => (solo ? newSolo() : ws.send("new"));
+$("change").onclick = () => { choosing = true; render(state); };
+$("prev").onclick = () => { page = (page + 7) % 8; render(state); };
+$("next").onclick = () => { page = (page + 1) % 8; render(state); };
 $("leave").onclick = () => location.assign("/");
 $("invite").onclick = async () => {
   const link = location.origin + "/?room=" + $("code").value;
@@ -183,4 +191,5 @@ $("invite").onclick = async () => {
 };
 $("code").value = new URLSearchParams(location.search).get("room") || "";
 </script>
+</body>
 </html>
