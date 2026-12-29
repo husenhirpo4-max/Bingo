@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play-coin arcade</title>
+<style>
+:root{color-scheme:light dark;--bg:#e8f1ee;--ink:#12302b;--tile:#fff;--hot:#c2267a}
+@media(prefers-color-scheme:dark){:root{--bg:#102622;--ink:#e8f1ee;--tile:#1b3a34}}
+body{margin:0 auto;max-width:26rem;padding:1rem;background:var(--bg);color:var(--ink);font:1rem system-ui,sans-serif;text-align:center}
+a{color:inherit}
+button,input,select{font:inherit;padding:.7rem;margin:.25rem;border-radius:.5rem;border:2px solid var(--ink);background:var(--tile);color:var(--ink)}
+button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#fff}
+button:disabled{opacity:.4}
+input{width:6rem}
+.big{font-size:3.5rem;font-weight:800;margin:1rem}
+[hidden]{display:none!important}
+</style>
+<a href="/">Back to Bingo</a>
+<h1>Play-coin arcade</h1>
+<p>Free coins for fun. They have no money value.</p>
+<p><b id="coins"></b> coins <button id="refill">Reset to 1000</button></p>
+<nav>
+  <button data-g="rocket" aria-pressed="true">Rocket</button>
+  <button data-g="slots" aria-pressed="false">Slots</button>
+  <button data-g="roulette" aria-pressed="false">Roulette</button>
+  <button data-g="dice" aria-pressed="false">Dice</button>
+</nav>
+<p><label>Stake <input id="stake" type="number" inputmode="numeric" min="1" value="10"></label></p>
+
+<section id="rocket">
+  <div class="big" id="mult">1.00x</div>
+  <button id="launch">Launch</button>
+  <button id="cash" disabled>Cash out</button>
+  <p>Cash out before the rocket crashes.</p>
+</section>
+<section id="slots" hidden>
+  <div class="big" id="reels">🍒 🍋 🔔</div>
+  <button id="spin">Spin</button>
+  <p>Three alike pays 10x. Two alike pays 1.5x.</p>
+</section>
+<section id="roulette" hidden>
+  <div class="big" id="wheel">?</div>
+  <select id="pick">
+    <option value="red">Red (2x)</option><option value="black">Black (2x)</option>
+    <option value="even">Even (2x)</option><option value="odd">Odd (2x)</option>
+    <option value="number">One number (36x)</option>
+  </select>
+  <input id="num" type="number" min="0" max="36" value="7" aria-label="Number from 0 to 36">
+  <button id="roll">Spin wheel</button>
+</section>
+<section id="dice" hidden>
+  <div class="big" id="faces">⚀ ⚀</div>
+  <button data-bet="under">Under 7 (2x)</button>
+  <button data-bet="seven">Exactly 7 (5x)</button>
+  <button data-bet="over">Over 7 (2x)</button>
+</section>
+<p id="msg" role="status"></p>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const all = (s) => document.querySelectorAll(s);
+const rand = (n) => Math.floor(Math.random() * n);
+let coins = 1000;
+try { coins = Number(localStorage.getItem("coins") ?? 1000); } catch {}
+
+function update(n) {
+  coins = n;
+  $("coins").textContent = coins;
+  try { localStorage.setItem("coins", coins); } catch {}
+}
+function take() {
+  const s = Math.floor(Number($("stake").value));
+  if (!(s >= 1 && s <= coins)) {
+    $("msg").textContent = "Enter a stake from 1 up to your coin balance.";
+    return 0;
+  }
+  update(coins - s);
+  return s;
+}
+function settle(win) {
+  update(coins + win);
+  $("msg").textContent = win ? "You got back " + win + " coins." : "No win this time.";
+}
+
+all("nav button").forEach((b) => (b.onclick = () => {
+  all("nav button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  all("section").forEach((s) => (s.hidden = s.id !== b.dataset.g));
+  $("msg").textContent = "";
+}));
+$("refill").onclick = () => update(1000);
+
+// Rocket crash game
+let flight = null;
+function endFlight(text) {
+  clearInterval(flight.timer);
+  flight = null;
+  $("launch").disabled = false;
+  $("cash").disabled = true;
+  $("msg").textContent = text;
+}
+function tick() {
+  const m = Math.exp((Date.now() - flight.start) / 7000);
+  if (m >= flight.crash) {
+    $("mult").textContent = flight.crash.toFixed(2) + "x";
+    endFlight("Crashed. Stake lost.");
+    return 0;
+  }
+  $("mult").textContent = m.toFixed(2) + "x";
+  return m;
+}
+$("launch").onclick = () => {
+  const stake = take();
+  if (!stake) return;
+  const crash = Math.max(1, 0.97 / (1 - Math.random()));
+  flight = { stake, crash, start: Date.now(), timer: setInterval(tick, 50) };
+  $("launch").disabled = true;
+  $("cash").disabled = false;
+  $("msg").textContent = "Flying...";
+};
+$("cash").onclick = () => {
+  const m = tick();
+  if (!m) return;
+  const win = Math.floor(flight.stake * m);
+  update(coins + win);
+  endFlight("Cashed out " + win + " coins.");
+};
+
+$("spin").onclick = () => {
+  const stake = take();
+  if (!stake) return;
+  const r = [0, 1, 2].map(() => ["🍒", "🍋", "🔔", "⭐", "💎", "🍀"][rand(6)]);
+  $("reels").textContent = r.join(" ");
+  const kinds = new Set(r).size;
+  settle(Math.floor(stake * (kinds === 1 ? 10 : kinds === 2 ? 1.5 : 0)));
+};
+
+$("roll").onclick = () => {
+  const pick = $("pick").value;
+  const num = Number($("num").value);
+  if (pick === "number" && !(Number.isInteger(num) && num >= 0 && num <= 36))
+    return ($("msg").textContent = "Pick a number from 0 to 36.");
+  const stake = take();
+  if (!stake) return;
+  const n = rand(37);
+  const red = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36].includes(n);
+  const color = n === 0 ? "green" : red ? "red" : "black";
+  $("wheel").textContent = n + " " + color;
+  const hit = pick === "number" ? n === num
+    : pick === "red" || pick === "black" ? color === pick
+    : n !== 0 && (n % 2 === 0) === (pick === "even");
+  settle(hit ? stake * (pick === "number" ? 36 : 2) : 0);
+};
+
+all("[data-bet]").forEach((b) => (b.onclick = () => {
+  const stake = take();
+  if (!stake) return;
+  const a = rand(6), c = rand(6), sum = a + c + 2;
+  $("faces").textContent = "⚀⚁⚂⚃⚄⚅"[a] + " " + "⚀⚁⚂⚃⚄⚅"[c];
+  const result = sum < 7 ? "under" : sum > 7 ? "over" : "seven";
+  settle(result === b.dataset.bet ? stake * (result === "seven" ? 5 : 2) : 0);
+}));
+
+update(coins);
+</script>
+</html>
