@@ -69,17 +69,24 @@ export class Room extends DurableObject {
         p.no = p.card = null;
       }
       Object.assign(state.players[id], { no, card: cartela(no) });
-    } else if (message === "call" && isHost && !state.winner) {
+    } else if (message === "call" && isHost && !state.winner && !(Date.now() < state.hold)) {
       const left = [...Array(75)].map((_, i) => i + 1)
         .filter((n) => !state.called.includes(n));
       if (left.length) state.called.push(shuffle(left)[0]);
-    } else if (message === "bingo" && !state.winner) {
-      if (!state.players[id].card || !complete(state.players[id].card, state.called, state.pattern))
-        return ws.send(JSON.stringify({ notice: "Pattern not complete yet. Keep playing." }));
-      state.winner = state.players[id].name;
+    } else if (message.startsWith("bingo:") && !state.winner && !(Date.now() < state.hold)) {
+      const me = state.players[id];
+      if (!me.card) return;
+      // Only the player's own ticks on called numbers count
+      const ticks = message.slice(6).split(",").map(Number).filter((n) => state.called.includes(n));
+      const ok = complete(me.card, ticks, state.pattern);
+      state.verdict = { n: Date.now(), name: me.name, ok };
+      state.hold = Date.now() + 3000;
+      if (ok) state.winner = me.name;
     } else if (message === "new" && isHost) {
       state.called = [];
       state.winner = null;
+      state.verdict = null;
+      state.hold = 0;
       state.pattern = randomPattern();
     } else return;
     await this.save(state);
@@ -105,6 +112,7 @@ export class Room extends DurableObject {
         taken: online.map((p) => state.players[p].no).filter(Boolean),
         called: state.called,
         pattern: state.pattern,
+        verdict: state.verdict || null,
         winner: state.winner,
         host: state.host === id,
         players: online.map((p) => state.players[p].name),
