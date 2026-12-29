@@ -1,14 +1,17 @@
 import { DurableObject } from "cloudflare:workers";
+import { Party } from "./party.js";
+export { Party };
 
 export default {
   fetch(request, env) {
     const url = new URL(request.url);
     const code = url.searchParams.get("room") || "";
-    if (url.pathname !== "/ws" || !/^[A-Z0-9]{5}$/.test(code))
+    if (!["/ws", "/party"].includes(url.pathname) || !/^[A-Z0-9]{5}$/.test(code))
       return new Response("Not found", { status: 404 });
     if (request.headers.get("Upgrade") !== "websocket")
       return new Response("Expected WebSocket", { status: 426 });
-    return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
+    const rooms = url.pathname === "/ws" ? env.ROOMS : env.PARTIES;
+    return rooms.get(rooms.idFromName(code)).fetch(request);
   },
 };
 
