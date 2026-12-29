@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { Party } from "./party.js";
-import { cartela } from "../public/games.js";
+import { cartela, complete, randomPattern } from "../public/games.js";
 export { Party };
 
 export default {
@@ -23,17 +23,6 @@ const shuffle = (a) => {
   }
   return a;
 };
-const hasBingo = (card, called) => {
-  const five = [0, 1, 2, 3, 4];
-  const lines = [
-    ...five.map((r) => five.map((c) => r * 5 + c)),
-    ...five.map((c) => five.map((r) => r * 5 + c)),
-    five.map((i) => i * 6),
-    five.map((i) => i * 4 + 4),
-  ];
-  return lines.some((l) => l.every((i) => !card[i] || called.includes(card[i])));
-};
-
 export class Room extends DurableObject {
   async fetch(request) {
     const q = new URL(request.url).searchParams;
@@ -42,6 +31,8 @@ export class Room extends DurableObject {
     const [client, server] = Object.values(new WebSocketPair());
     const state = (await this.ctx.storage.get("state")) ||
       (q.has("create") ? { players: {}, called: [], winner: null, host: id } : null);
+
+    if (state) state.pattern ||= randomPattern();
 
     let error = "";
     if (!state) error = "No room has that code.";
@@ -83,12 +74,13 @@ export class Room extends DurableObject {
         .filter((n) => !state.called.includes(n));
       if (left.length) state.called.push(shuffle(left)[0]);
     } else if (message === "bingo" && !state.winner) {
-      if (!state.players[id].card || !hasBingo(state.players[id].card, state.called))
-        return ws.send(JSON.stringify({ notice: "No line yet. Keep playing." }));
+      if (!state.players[id].card || !complete(state.players[id].card, state.called, state.pattern))
+        return ws.send(JSON.stringify({ notice: "Pattern not complete yet. Keep playing." }));
       state.winner = state.players[id].name;
     } else if (message === "new" && isHost) {
       state.called = [];
       state.winner = null;
+      state.pattern = randomPattern();
     } else return;
     await this.save(state);
   }
@@ -112,6 +104,7 @@ export class Room extends DurableObject {
         no: state.players[id].no,
         taken: online.map((p) => state.players[p].no).filter(Boolean),
         called: state.called,
+        pattern: state.pattern,
         winner: state.winner,
         host: state.host === id,
         players: online.map((p) => state.players[p].name),
