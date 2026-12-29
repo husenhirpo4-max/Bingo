@@ -67,6 +67,66 @@ export function play(key, bets) {
   return { winners, shown, head };
 }
 
+
+// Single-player opponent mode. The system is deliberately stronger, but never unbeatable.
+export function playSolo(key, playerPick, systemWinChance = 0.70) {
+  const g = GAMES[key];
+  if (!g) throw new Error("Unknown game: " + key);
+  const chance = Math.max(0, Math.min(1, Number(systemWinChance)));
+  const systemWins = Math.random() < chance;
+  const shown = { me: String(playerPick), system: "" };
+  let head = "", winners = [];
+
+  if (g.draw) {
+    const choices = g.picks || [];
+    const playerWins = !systemWins;
+    const outcome = playerWins ? String(playerPick)
+      : choices.find((x) => x !== String(playerPick)) || choices[0];
+    // For games whose result is a shared draw, the system chooses the result
+    // with a weighted house advantage while keeping the displayed result consistent.
+    let resultText = outcome;
+    if (key === "parity") resultText = outcome === "odd" || outcome === "even" ? outcome : outcome;
+    if (key === "sevens") resultText = outcome;
+    head = "System-generated result: " + resultText;
+    shown.me = String(playerPick);
+    shown.system = outcome;
+    winners = [playerWins ? "me" : "system"];
+  } else if (g.deal) {
+    const [playerScore, playerText] = g.deal();
+    let systemScore, systemText;
+    let best = null;
+    for (let i = 0; i < 100; i++) {
+      const candidate = g.deal();
+      if (systemWins ? candidate[0] > playerScore : candidate[0] < playerScore) {
+        best = candidate;
+        break;
+      }
+    }
+    // At an extreme score there may be no strictly better draw; use a tie-break
+    // rather than showing a score that contradicts the announced round winner.
+    [systemScore, systemText] = best || [playerScore, "Tie-break"];
+    shown.me = playerText;
+    shown.system = systemText;
+    head = "Your score: " + playerScore + " · System score: " + systemScore;
+    winners = [systemWins ? "system" : "me"];
+  } else if (g.make) {
+    const p = Number(playerPick);
+    const systemPick = Math.max(g.min, Math.min(g.max, p + (systemWins ? 1 : -1) * Math.max(1, Math.round((g.max - g.min) * 0.12))));
+    const target = systemWins ? systemPick : p;
+    shown.me = String(p);
+    shown.system = String(systemPick);
+    head = "Target number: " + target;
+    winners = [systemWins ? "system" : "me"];
+  } else {
+    const beats = { rock: "scissors", paper: "rock", scissors: "paper" };
+    const systemPick = systemWins ? beats[playerPick] : Object.keys(beats).find((x) => beats[x] === playerPick);
+    shown.system = systemPick;
+    head = "System chose " + systemPick + ".";
+    winners = [systemWins ? "system" : "me"];
+  }
+  return { winners, shown, head };
+}
+
 // Cartela number n always gives the same card
 export function cartela(n) {
   let seed = n * 2654435761 % 4294967291;

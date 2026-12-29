@@ -35,8 +35,7 @@ button[aria-pressed=true]{background:#ff2e93}
 <script src="/fx.js"></script>
 <script type="module">
 const $ = (id) => document.getElementById(id);
-import { GAMES, play, valid } from "/games.js";
-const $ = (id) => document.getElementById(id);
+import { GAMES, play, playSolo, valid } from "/games.js";
 Object.entries(GAMES).forEach(([k, g]) => $("type").add(new Option(g.name, k)));
 let ws, game, pick = "", round;
 const items = (id, lines) => $(id).replaceChildren(...lines.map((t) =>
@@ -46,17 +45,18 @@ const send = (m) => local ? solo(m) : ws.readyState === 1 && ws.send(JSON.string
 function solo(m) {
   if (m.type === "game") Object.assign(local, { game: m.game, result: [] });
   if (m.type === "bet") {
-    const a = m.amount, g = GAMES[local.game];
-    if (!Number.isInteger(a) || a < 1 || a > local.coins || !valid(local.game, m.pick))
+    const a = Number(m.amount), g = GAMES[local.game], choice = String(m.pick);
+    if (!Number.isInteger(a) || a < 1 || a > local.coins || !valid(local.game, choice))
       return ($("status").textContent = "Make your choice and bet up to your coins.");
-    const bot = g.picks ? g.picks[Math.floor(Math.random() * g.picks.length)]
-      : g.make ? String(g.min + Math.floor(Math.random() * (g.max - g.min + 1))) : "";
-    const { winners, shown, head } = play(local.game, { me: { pick: m.pick }, bot: { pick: bot } });
-    const won = winners.length === 1 ? (winners[0] === "me" ? 1 : -1) : 0;
-    local.coins = local.coins + won * a || 1000;
+    const { winners, shown, head } = playSolo(local.game, choice, 0.70);
+    const won = winners[0] === "me" ? 1 : -1;
+    if (won > 0) local.coins += a;
+    else local.coins = Math.max(0, local.coins - a);
+    local.systemCoins = Math.max(0, (local.systemCoins ?? 1000) + (won < 0 ? a : -a));
     local.round++;
-    local.result = [head, `You: ${shown.me}${won > 0 ? " 🏆" : ""}`, `Computer: ${shown.bot}${won < 0 ? " 🏆" : ""}`,
-      won ? "" : "Draw. Bet returned."].filter(Boolean);
+    local.result = [head, `You: ${shown.me}${won > 0 ? " 🏆" : ""}`,
+      `System: ${shown.system}${won < 0 ? " 🏆" : ""}`,
+      won > 0 ? "You won this round!" : "System won this round. Try again."];
   }
   render({ ...local, host: true, mine: null, players: [] });
   $("play").hidden = true;
@@ -95,7 +95,7 @@ function render(s) {
   $("type").disabled = !s.host;
   $("play").hidden = !s.host;
   $("help").textContent = GAMES[game].help;
-  $("info").textContent = (local ? "Against the computer" : "Room " + $("code").value) + ". Your coins: " + s.coins;
+  $("info").textContent = (local ? "Against the computer" : "Room " + $("code").value) + ". Your coins: " + s.coins + (local ? " · System coins: " + s.systemCoins : "");
   items("result", s.result);
   items("list", s.players.map((p) => `${p.name}, ${p.coins} coins${p.ready ? ", bet placed" : ""}`));
   $("status").textContent = s.mine ? "Your bet: " + s.mine.amount : "";
@@ -129,7 +129,7 @@ function connect(create) {
   };
 }
 $("solo").onclick = () => {
-  local = { game: wanted || "coin", coins: 1000, result: [], round: 0 };
+  local = { game: wanted || "coin", coins: 1000, systemCoins: 1000, result: [], round: 0 };
   $("bet").textContent = "Bet and play";
   solo({});
 };

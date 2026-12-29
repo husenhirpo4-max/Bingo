@@ -13,7 +13,7 @@ html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
 .row{display:flex;gap:.4rem}
 .row>*{flex:1;margin:0}
 #stage{flex:1;min-height:0;container-type:size;display:grid;place-items:center}
-#app canvas{width:min(100cqw,100cqh);height:min(100cqw,100cqh);touch-action:none;background:#06122a;border-radius:12px}
+#app canvas{width:min(100cqw,100cqh);height:min(100cqw,100cqh);touch-action:none;background:radial-gradient(circle at 50% 45%,#183c35,#071b24 78%);border:1px solid #426b5c;border-radius:18px;box-shadow:inset 0 0 28px #020b12,0 12px 30px #0006}
 #pad{display:grid;grid-template-columns:repeat(3,4.5rem);justify-content:center;gap:.3rem}
 #pad button{margin:0;font-size:1.3rem;touch-action:none}
 #app p{margin:0}
@@ -27,7 +27,7 @@ html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
   </select>
   <button id="start">Start</button>
 </div>
-<p id="score"></p>
+<p id="score"></p>\n<p id="opponent">Opponent: System · Beat the System by surviving and scoring.</p>
 <div id="stage"><canvas id="c" width="340" height="340"></canvas></div>
 <div id="pad">
   <span></span><button data-d="0,-1" aria-label="Up">▲</button><span></span>
@@ -76,22 +76,18 @@ function reset() {
 }
 function draw() {
   g.clearRect(0, 0, 340, 340);
-  g.strokeStyle = level.walls ? "#ff5c5c" : "#2ec4b6";
-  g.lineWidth = 3;
-  g.strokeRect(1.5, 1.5, 337, 337);
-  const box = ([x, y], color) => {
-    g.fillStyle = color;
-    g.beginPath();
-    g.roundRect ? g.roundRect(x * S + 1, y * S + 1, S - 2, S - 2, 6) : g.rect(x * S + 1, y * S + 1, S - 2, S - 2);
-    g.fill();
-  };
-  rocks.forEach((r) => box(r, "#8d99ae"));
-  snake.forEach((p, i) => box(p, i ? (i % 2 ? "#3ddc84" : "#2bb56b") : "#ffc857"));
-  if (food) {
-    g.font = "18px system-ui";
-    g.fillText("🍎", food[0] * S, food[1] * S + 17);
-  }
-  $("score").textContent = "Score " + score + " · Best " + best();
+  const bg = g.createRadialGradient(170,150,20,170,170,245);
+  bg.addColorStop(0,"#173f35"); bg.addColorStop(1,"#061820");
+  g.fillStyle=bg; g.fillRect(0,0,340,340);
+  g.strokeStyle="rgba(174,220,174,.075)"; g.lineWidth=1;
+  for(let i=20;i<340;i+=20){g.beginPath();g.moveTo(i,0);g.lineTo(i,340);g.stroke();g.beginPath();g.moveTo(0,i);g.lineTo(340,i);g.stroke();}
+  g.strokeStyle=level.walls?"#ff786b":"#75b89a";g.lineWidth=3;g.strokeRect(2,2,336,336);
+  rocks.forEach(([x,y])=>{const cx=x*S+10,cy=y*S+10;g.fillStyle="#0008";g.beginPath();g.ellipse(cx+1,cy+5,9,7,0,0,Math.PI*2);g.fill();const st=g.createLinearGradient(cx-8,cy-9,cx+8,cy+9);st.addColorStop(0,"#d2d9d1");st.addColorStop(.45,"#788b87");st.addColorStop(1,"#344c4b");g.fillStyle=st;g.beginPath();g.ellipse(cx,cy,8.5,7.5,-.3,0,Math.PI*2);g.fill();g.strokeStyle="#d5e0d766";g.lineWidth=1;g.stroke();});
+  if(food){const [x,y]=food,cx=x*S+10,cy=y*S+10;g.fillStyle="#0007";g.beginPath();g.ellipse(cx,cy+7,8,3,0,0,Math.PI*2);g.fill();const a=g.createRadialGradient(cx-3,cy-5,1,cx,cy,11);a.addColorStop(0,"#ffb0a1");a.addColorStop(.5,"#e83f3f");a.addColorStop(1,"#8d1728");g.fillStyle=a;g.beginPath();g.arc(cx,cy+1,8,0,Math.PI*2);g.fill();g.strokeStyle="#70402a";g.lineWidth=2;g.beginPath();g.moveTo(cx,cy-6);g.lineTo(cx+1,cy-11);g.stroke();g.fillStyle="#8ad18a";g.beginPath();g.ellipse(cx+5,cy-9,5,2.5,-.5,0,Math.PI*2);g.fill();g.fillStyle="#fff8";g.beginPath();g.arc(cx-3,cy-2,2,0,Math.PI*2);g.fill();}
+  const pts=snake.map(([x,y])=>[x*S+10,y*S+10]);
+  for(let i=pts.length-1;i>=0;i--){const [cx,cy]=pts[i],r=i===0?9.6:8.8;const grad=g.createRadialGradient(cx-3,cy-4,1,cx,cy,r+2);grad.addColorStop(0,i===0?"#d8f4a4":"#a9df8a");grad.addColorStop(.45,i===0?"#78bd50":"#4c9c58");grad.addColorStop(1,"#174b39");g.fillStyle=grad;g.beginPath();g.arc(cx,cy,r,0,Math.PI*2);g.fill();g.strokeStyle="#153e30";g.lineWidth=1.2;g.stroke();if(i>0){g.strokeStyle="rgba(14,55,39,.55)";g.lineWidth=1;g.beginPath();g.arc(cx,cy,5.2,.25*Math.PI,.78*Math.PI);g.stroke();g.beginPath();g.arc(cx,cy,5.2,1.25*Math.PI,1.78*Math.PI);g.stroke();}}
+  if(pts.length){const [hx,hy]=pts[0],[dx,dy]=dir,px=-dy,py=dx;for(const side of [-1,1]){const ex=hx+dx*3+px*side*5,ey=hy+dy*3+py*side*5;g.fillStyle="#f7f6d8";g.beginPath();g.arc(ex,ey,2.7,0,Math.PI*2);g.fill();g.fillStyle="#101c18";g.beginPath();g.arc(ex+dx*.8,ey+dy*.8,1.35,0,Math.PI*2);g.fill();}if(running){const tx=hx+dx*10,ty=hy+dy*10;g.strokeStyle="#f36b72";g.lineWidth=1.7;g.lineCap="round";g.beginPath();g.moveTo(hx+dx*7,hy+dy*7);g.lineTo(tx,ty);g.lineTo(tx+dx*4+px*3,ty+dy*4+py*3);g.moveTo(tx,ty);g.lineTo(tx+dx*4-px*3,ty+dy*4-py*3);g.stroke();}}
+  $("score").textContent="Score "+score+" · Best "+best();
 }
 function end(text) {
   running = alive = false;
@@ -106,7 +102,7 @@ function step() {
   const body = eats ? snake : snake.slice(0, -1);
   if (x < 0 || y < 0 || x >= N || y >= N || hit(body, [x, y]) || hit(rocks, [x, y])) {
     window.FX?.lose();
-    return end("Game over. Score " + score);
+    return end("System wins this round. Your score: " + score);
   }
   snake = [[x, y], ...body];
   if (eats) {
@@ -116,7 +112,7 @@ function step() {
     food = freeCell();
   }
   draw();
-  if (!food) { window.FX?.win(); return end("You filled the board!"); }
+  if (!food) { window.FX?.win(); return end("You beat the System! You filled the board."); }
   timer = setTimeout(step, Math.max(70, level.ms - score * 2));
 }
 function pause() {

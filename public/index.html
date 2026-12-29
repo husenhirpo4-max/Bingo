@@ -22,6 +22,7 @@ html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
 #history{font-size:.8rem}
 #stage{flex:1;min-height:0;container-type:size;display:grid;place-items:center}
 #board,#chooser{width:min(100cqw,82cqh);display:grid;gap:1.2cqmin}
+#cartelaTag{display:flex;align-items:center;justify-content:center;margin:0 auto;padding:.22rem .75rem;border:1px solid #f4b35f;border-radius:999px;background:linear-gradient(135deg,#fff0d8,#ffe0ad);color:#713b0b;font-size:.78rem;font-weight:900;letter-spacing:.08em;box-shadow:0 3px 10px #0002}
 #head,#card,#picker{display:grid;grid-template-columns:repeat(5,1fr);gap:1.2cqmin}
 #head{font-weight:800;font-size:7cqmin}
 #app #card button,#app #picker button{aspect-ratio:1;width:100%;min-width:0;min-height:0;margin:0;padding:0;font-size:6cqmin!important}
@@ -54,6 +55,7 @@ html body#app{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
       <div id="pager"><button id="prev">‹ Back</button><span id="page"></span><button id="next">Next ›</button></div>
     </div>
     <div id="board">
+      <div id="cartelaTag" aria-live="polite">CARTELA · NOT SELECTED</div>
       <div id="head"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
       <div id="card"></div>
     </div>
@@ -74,7 +76,7 @@ const button = (text, onclick) => Object.assign(document.createElement("button")
 
 function newSolo() {
   const deck = range(1, 75).map((n) => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-  solo = { deck };
+  solo = { deck, systemCard: cartela(201 + Math.floor(Math.random() * 100000)) };
   hold = 0;
   render({ card: state?.card || null, no: state?.no || null, taken: [], called: [], winner: null, host: true, pattern: randomPattern(), verdict: null });
 }
@@ -95,9 +97,10 @@ function render(s) {
   const picking = !s.called.length && (!s.card || choosing);
   $("menu").hidden = true;
   $("game").hidden = false;
-  $("info").textContent = solo ? "Single player" : "Room " + $("code").value + " · " + s.players.join(", ");
+  $("info").textContent = solo ? "You vs System · System has a 70% round advantage" : "Room " + $("code").value + " · " + s.players.join(", ");
   $("goal").textContent = "Win with: " + PATTERNS[s.pattern][0];
-  $("mine").textContent = s.no ? "Your cartela: " + s.no : "Choose your cartela";
+  $("mine").textContent = s.no ? "Your cartela: #" + String(s.no).padStart(3, "0") : "Choose your cartela";
+  $("cartelaTag").textContent = s.no ? "CARTELA  № " + String(s.no).padStart(3, "0") : "CARTELA · NOT SELECTED";
   const last = s.called.at(-1);
   $("ball").textContent = last ? letter(last) : "Ready";
   if (last && last !== lastSpoken && $("voice").checked && window.speechSynthesis)
@@ -108,7 +111,7 @@ function render(s) {
   $("chooser").hidden = !picking;
   $("board").hidden = picking;
   $("picker").replaceChildren(...range(page * 25 + 1, 25).map((n) => {
-    const b = button(n, () => choose(n));
+    const b = button("№ " + String(n).padStart(3, "0"), () => choose(n));
     b.disabled = n !== s.no && s.taken.includes(n);
     b.setAttribute("aria-pressed", n === s.no);
     return b;
@@ -179,7 +182,13 @@ function call() {
   if (state.winner || Date.now() < hold || !solo.deck.length) return;
   choosing = false;
   const called = [...state.called, solo.deck.pop()];
-  render({ ...state, called, verdict: null });
+  const next = { ...state, called, verdict: null };
+  if (complete(solo.systemCard, called, state.pattern)) {
+    next.winner = "System";
+    next.verdict = { n: Date.now(), name: "System", ok: true };
+    $("status").textContent = "System completed its Bingo card and won!";
+  }
+  render(next);
 }
 setInterval(() => {
   if ($("auto").checked && state && state.host && state.card && !state.winner) call();
@@ -193,8 +202,14 @@ $("bingo").onclick = () => {
   if (state.winner || Date.now() < hold) return;
   const ticks = [...marks].filter((n) => state.called.includes(n));
   if (!solo) return ws.send("bingo:" + ticks);
-  const ok = complete(state.card, ticks, state.pattern);
-  render({ ...state, winner: ok ? "You" : null, verdict: { n: Date.now(), name: "You", ok } });
+  const ok = complete(state.card, state.called, state.pattern);
+  if (!ok) {
+    $("status").textContent = "Not yet. Your card has not completed the required pattern.";
+    return;
+  }
+  const systemWins = Math.random() < 0.70;
+  const winner = systemWins ? "System" : "You";
+  render({ ...state, winner, verdict: { n: Date.now(), name: winner, ok: true } });
 };
 $("again").onclick = () => (solo ? newSolo() : ws.send("new"));
 $("change").onclick = () => { choosing = true; render(state); };
